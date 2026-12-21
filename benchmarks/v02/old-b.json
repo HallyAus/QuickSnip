@@ -1,0 +1,376 @@
+[
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 149.8334,
+    "moves": 48,
+    "moves_ms": 1.5011,
+    "ready_ms": 47.1268,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 51.362,
+    "readable_ms": 101.7229
+  },
+  {
+    "mode": "freeze",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 348.0454,
+    "moves": 48,
+    "moves_ms": 219.8482,
+    "ready_ms": 18.9778,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 136.8349,
+    "readable_ms": 155.7682
+  },
+  {
+    "mode": "freeze",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 295.1564,
+    "moves": 48,
+    "moves_ms": 73.6625,
+    "ready_ms": 13.7937,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 146.1362,
+    "readable_ms": 168.668
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 185.8373,
+    "moves": 48,
+    "moves_ms": 2.6958,
+    "ready_ms": 77.0305,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 83.875,
+    "readable_ms": 105.7242
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 69.3885,
+    "moves": 48,
+    "moves_ms": 0.2978,
+    "ready_ms": 46.8513,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 51.2382,
+    "readable_ms": 76.8691
+  },
+  {
+    "mode": "freeze",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 312.4342,
+    "moves": 48,
+    "moves_ms": 89.0618,
+    "ready_ms": 18.9939,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 125.5587,
+    "readable_ms": 136.1206
+  },
+  {
+    "mode": "freeze",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 326.7158,
+    "moves": 48,
+    "moves_ms": 4.8414,
+    "ready_ms": 1.4174,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 41.2786,
+    "readable_ms": 41.6725
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 51.1373,
+    "moves": 48,
+    "moves_ms": 0.1645,
+    "ready_ms": 16.4709,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 16.7647,
+    "readable_ms": 17.1423
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 4.0893,
+    "moves": 48,
+    "moves_ms": 0.166,
+    "ready_ms": 9.9451,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 10.2057,
+    "readable_ms": 10.4864
+  },
+  {
+    "mode": "freeze",
+    "case": "primary",
+    "gpu_outputs": 0,
+    "begin_ms": 200.8455,
+    "moves": 48,
+    "moves_ms": 1.3602,
+    "ready_ms": 1.3119,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 42.8043,
+    "readable_ms": 43.8028
+  },
+  {
+    "mode": "live",
+    "case": "reverse",
+    "gpu_outputs": 0,
+    "begin_ms": 41.0395,
+    "moves": 48,
+    "moves_ms": 0.279,
+    "ready_ms": 12.9137,
+    "rect": [
+      1420,
+      1140,
+      620,
+      640
+    ],
+    "handler_ms": 13.217,
+    "readable_ms": 13.5428
+  },
+  {
+    "mode": "freeze",
+    "case": "reverse",
+    "gpu_outputs": 0,
+    "begin_ms": 197.155,
+    "moves": 48,
+    "moves_ms": 1.4463,
+    "ready_ms": 1.3177,
+    "rect": [
+      1420,
+      1140,
+      620,
+      640
+    ],
+    "handler_ms": 42.212,
+    "readable_ms": 42.592
+  },
+  {
+    "mode": "live",
+    "case": "cross",
+    "gpu_outputs": 0,
+    "begin_ms": 44.9289,
+    "moves": 48,
+    "moves_ms": 0.3692,
+    "ready_ms": 9.1202,
+    "rect": [
+      -420,
+      400,
+      380,
+      900
+    ],
+    "handler_ms": 9.3843,
+    "readable_ms": 9.5312
+  },
+  {
+    "mode": "freeze",
+    "case": "cross",
+    "gpu_outputs": 0,
+    "begin_ms": 200.7085,
+    "moves": 48,
+    "moves_ms": 1.3346,
+    "ready_ms": 14.0928,
+    "rect": [
+      -420,
+      400,
+      380,
+      900
+    ],
+    "handler_ms": 77.1606,
+    "readable_ms": 77.5809
+  },
+  {
+    "mode": "live",
+    "case": "left",
+    "gpu_outputs": 0,
+    "begin_ms": 35.1787,
+    "moves": 48,
+    "moves_ms": 0.1638,
+    "ready_ms": 17.9692,
+    "rect": [
+      -1850,
+      350,
+      -1050,
+      850
+    ],
+    "handler_ms": 18.2357,
+    "readable_ms": 18.5355
+  },
+  {
+    "mode": "freeze",
+    "case": "left",
+    "gpu_outputs": 0,
+    "begin_ms": 209.1413,
+    "moves": 48,
+    "moves_ms": 1.0814,
+    "ready_ms": 1.1601,
+    "rect": [
+      -1850,
+      350,
+      -1050,
+      850
+    ],
+    "handler_ms": 47.6778,
+    "readable_ms": 48.5884
+  },
+  {
+    "mode": "live",
+    "case": "portrait",
+    "gpu_outputs": 0,
+    "begin_ms": 40.1986,
+    "moves": 48,
+    "moves_ms": 0.3897,
+    "ready_ms": 13.0992,
+    "rect": [
+      4100,
+      400,
+      4900,
+      900
+    ],
+    "handler_ms": 13.4377,
+    "readable_ms": 13.7855
+  },
+  {
+    "mode": "freeze",
+    "case": "portrait",
+    "gpu_outputs": 0,
+    "begin_ms": 200.5594,
+    "moves": 48,
+    "moves_ms": 1.0655,
+    "ready_ms": 1.3499,
+    "rect": [
+      4100,
+      400,
+      4900,
+      900
+    ],
+    "handler_ms": 43.3719,
+    "readable_ms": 44.375
+  },
+  {
+    "mode": "live",
+    "case": "changing",
+    "gpu_outputs": 0,
+    "begin_ms": 36.4612,
+    "moves": 48,
+    "moves_ms": 0.5677,
+    "ready_ms": 14.3718,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 14.6548,
+    "readable_ms": 14.9763
+  },
+  {
+    "mode": "freeze",
+    "case": "changing",
+    "gpu_outputs": 0,
+    "begin_ms": 202.1029,
+    "moves": 48,
+    "moves_ms": 1.5213,
+    "ready_ms": 1.2619,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 43.2446,
+    "readable_ms": 43.9934
+  },
+  {
+    "mode": "live",
+    "case": "unsettled",
+    "gpu_outputs": 0,
+    "begin_ms": 44.9119,
+    "moves": 48,
+    "moves_ms": 0.1664,
+    "ready_ms": 21.4622,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 21.5476,
+    "readable_ms": 22.0682
+  },
+  {
+    "mode": "freeze",
+    "case": "unsettled",
+    "gpu_outputs": 0,
+    "begin_ms": 199.5531,
+    "moves": 48,
+    "moves_ms": 1.5215,
+    "ready_ms": 1.2675,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 45.0814,
+    "readable_ms": 53.9313
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "engine": "rust",
+    "window_ms": 153.25,
+    "dim_ms": 346.66,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  }
+]

@@ -1,0 +1,138 @@
+[
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 131.3732,
+    "moves": 48,
+    "moves_ms": 0.1095,
+    "ready_ms": 4.4078,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 7.0548,
+    "readable_ms": 8.9434
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 3.7837,
+    "moves": 48,
+    "moves_ms": 0.1135,
+    "ready_ms": 4.3936,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 6.5557,
+    "readable_ms": 8.0885
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 5.0063,
+    "moves": 48,
+    "moves_ms": 0.1286,
+    "ready_ms": 5.2146,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 6.8283,
+    "readable_ms": 7.5047
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 4.38,
+    "moves": 48,
+    "moves_ms": 0.2162,
+    "ready_ms": 3.7231,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 5.4485,
+    "readable_ms": 6.0727
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 3.7685,
+    "moves": 48,
+    "moves_ms": 0.2434,
+    "ready_ms": 3.95,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 6.8733,
+    "readable_ms": 7.5147
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 3.5561,
+    "moves": 48,
+    "moves_ms": 0.1182,
+    "ready_ms": 9.6193,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 12.0198,
+    "readable_ms": 18.5574
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 4.3677,
+    "moves": 48,
+    "moves_ms": 0.1013,
+    "ready_ms": 5.5416,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 6.8263,
+    "readable_ms": 8.9983
+  },
+  {
+    "mode": "live",
+    "case": "primary",
+    "gpu_outputs": 1,
+    "begin_ms": 4.4759,
+    "moves": 48,
+    "moves_ms": 0.2044,
+    "ready_ms": 3.428,
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 4.7833,
+    "readable_ms": 5.9016
+  }
+]

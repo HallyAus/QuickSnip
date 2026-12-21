@@ -1,0 +1,200 @@
+[
+  {
+    "mode": "live",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 13.481,
+    "readable_ms": 13.656
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 105.338,
+    "readable_ms": 105.947
+  },
+  {
+    "mode": "live",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 17.54,
+    "readable_ms": 17.821
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 86.198,
+    "readable_ms": 86.599
+  },
+  {
+    "mode": "live",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 12.122,
+    "readable_ms": 12.674
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 99.811,
+    "readable_ms": 100.895
+  },
+  {
+    "mode": "live",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 18.612,
+    "readable_ms": 18.854
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 106.391,
+    "readable_ms": 106.678
+  },
+  {
+    "mode": "live",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 22.536,
+    "readable_ms": 23.084
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      620,
+      640,
+      1420,
+      1140
+    ],
+    "handler_ms": 79.757,
+    "readable_ms": 80.745
+  },
+  {
+    "mode": "live",
+    "rect": [
+      1420,
+      1140,
+      620,
+      640
+    ],
+    "handler_ms": 23.08,
+    "readable_ms": 23.35
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      1420,
+      1140,
+      620,
+      640
+    ],
+    "handler_ms": 101.341,
+    "readable_ms": 102.502
+  },
+  {
+    "mode": "live",
+    "rect": [
+      -420,
+      400,
+      380,
+      900
+    ],
+    "handler_ms": 12.76,
+    "readable_ms": 13.078
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      -420,
+      400,
+      380,
+      900
+    ],
+    "handler_ms": 46.683,
+    "readable_ms": 47.492
+  },
+  {
+    "mode": "live",
+    "rect": [
+      -1850,
+      350,
+      -1050,
+      850
+    ],
+    "handler_ms": 75.748,
+    "readable_ms": 76.013
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      -1850,
+      350,
+      -1050,
+      850
+    ],
+    "handler_ms": 86.778,
+    "readable_ms": 87.921
+  },
+  {
+    "mode": "live",
+    "rect": [
+      4100,
+      400,
+      4900,
+      900
+    ],
+    "handler_ms": 16.841,
+    "readable_ms": 17.131
+  },
+  {
+    "mode": "freeze",
+    "rect": [
+      4100,
+      400,
+      4900,
+      900
+    ],
+    "handler_ms": 85.881,
+    "readable_ms": 86.577
+  }
+]

@@ -1,0 +1,28 @@
+[package]
+name = "quicksnip"
+version = "0.3.0"
+edition = "2021"
+publish = false
+description = "Native rectangle capture for Windows"
+
+[dependencies]
+png = { version = "0.18", default-features = false }
+windows = { version = "0.62.2", features = [
+    "Media_Ocr","Globalization","Graphics_Imaging","Storage_Streams",
+    "UI_Composition_Desktop", "System", "Win32_System_WinRT_Composition",
+    "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
+    "Win32_System_Performance", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
+] }
+windows-numerics = "0.3.1"
+windows-sys = { version = "0.61.2", features = [
+    "Win32_System_Registry", "Win32_UI_Controls", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell", "Win32_System_LibraryLoader", "Win32_System_Ole",
+    "Win32_System_Memory", "Win32_System_DataExchange",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = "symbols"
