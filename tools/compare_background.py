@@ -12,29 +12,35 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "4326c45bad94daebe90ac1ddc3602965ce337b24"
+RELEASES = {
+    "0.3.0": "4326c45bad94daebe90ac1ddc3602965ce337b24",
+    "0.4.0": "455a3c99ed17ad766c90cc0f7e5b3777128fa4bc",
+}
 TEST = "overlay::background::background_selection_setup"
 
 
-def reference(path):
-    # Use the original selection code from the first public release. Give it
-    # only the timing fixture and the same private desktop test dependencies.
+def reference(path, version):
+    # Only known revisions with an isolated fixture or adapter are allowed.
     source = subprocess.check_output(
         [
             "git",
             "archive",
             "--format=zip",
-            BASE,
+            RELEASES[version],
             "Cargo.toml",
             "Cargo.lock",
             "build.rs",
             "src",
             "assets",
         ],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         cwd=ROOT,
     )
     with zipfile.ZipFile(io.BytesIO(source)) as files:
         files.extractall(path)
+    if version == "0.4.0":
+        # This release already includes the isolated timing fixture.
+        return
     with (path / "Cargo.toml").open("a", encoding="utf8") as file:
         file.write(
             "\n[dev-dependencies]"
@@ -88,6 +94,7 @@ def build(path):
             "--no-run",
             "--message-format=json",
         ],
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         cwd=path,
         env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target")},
         text=True,
@@ -104,6 +111,7 @@ def run(binary):
     text = subprocess.check_output(
         [binary, "--ignored", "--exact", TEST, "--nocapture", "--test-threads=1"],
         text=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         timeout=90,
     )
     stats = re.search(
@@ -126,14 +134,28 @@ def run(binary):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--reference", choices=RELEASES, default="0.3.0")
+    parser.add_argument(
+        "--rounds",
+        type=int,
+        choices=range(1, 9),
+        default=1,
+        help="Number of four block comparisons, reversing the starting build each round",
+    )
     args = parser.parse_args()
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as name:
         path = Path(name)
-        reference(path)
+        reference(path, args.reference)
         binaries = {"reference": build(path), "candidate": build(ROOT)}
         blocks = []
-        for label in ("reference", "candidate", "candidate", "reference"):
+        a, b = "reference", "candidate"
+        order = [
+            label
+            for n in range(args.rounds)
+            for label in ((a, b, b, a) if n % 2 == 0 else (b, a, a, b))
+        ]
+        for label in order:
             result = run(binaries[label])
             print(label, statistics.median(result["setup_ns"]) / 1e6, "ms", flush=True)
             blocks.append({"build": label, **result})
@@ -148,11 +170,14 @@ def main():
                 block["focus_misses"] for block in blocks if block["build"] == label
             )
             print(
-                f"{label}: {len(ns)} samples, median {statistics.median(ns) / 1e6:.3f} ms, p95 {ns[189] / 1e6:.3f} ms, {misses} focus misses"
+                f"{label}: {len(ns)} samples, median {statistics.median(ns) / 1e6:.3f} ms, p95 {ns[len(ns) * 95 // 100 - 1] / 1e6:.3f} ms, {misses} focus misses"
             )
         if args.output:
             args.output.write_text(
-                json.dumps({"reference_commit": BASE, "blocks": blocks}, indent=2)
+                json.dumps(
+                    {"reference_commit": RELEASES[args.reference], "blocks": blocks},
+                    indent=2,
+                )
                 + "\n",
                 encoding="utf8",
             )

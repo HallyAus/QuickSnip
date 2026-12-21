@@ -78,7 +78,10 @@ unsafe fn pump() {
 }
 unsafe fn prepare() -> (HWND, HWND) {
     live::prepare().expect("test desktop has no compositor");
-    assert!(register());
+    // Window classes belong to the process. Each test creates its own
+    // windows on a separate private desktop, even when tests run in parallel.
+    static REGISTER: std::sync::Once = std::sync::Once::new();
+    REGISTER.call_once(|| assert!(register()));
     let instance = GetModuleHandleW(null());
     let owner = CreateWindowExW(
         WS_EX_TOOLWINDOW,
@@ -193,17 +196,23 @@ unsafe extern "system" fn test_controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
     }
 }
 
-unsafe fn workflow() {
+unsafe fn controller_windows() -> (HWND, HWND) {
     let (dummy, target) = prepare();
     DestroyWindow(dummy);
-    assert!(crate::home::register() && crate::preview::register() && crate::toolbar::register());
+
     let class = WNDCLASSW {
         lpfnWndProc: Some(test_controller),
         lpszClassName: w!("QuickSnip.PrivateTest"),
         hInstance: GetModuleHandleW(null()),
         ..Default::default()
     };
-    assert_ne!(RegisterClassW(&class), 0);
+    static REGISTER: std::sync::Once = std::sync::Once::new();
+    REGISTER.call_once(|| {
+        assert!(
+            crate::home::register() && crate::preview::register() && crate::toolbar::register()
+        );
+        assert_ne!(RegisterClassW(&class), 0);
+    });
     let owner = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         class.lpszClassName,
@@ -219,6 +228,51 @@ unsafe fn workflow() {
         null(),
     );
     assert!(!owner.is_null());
+    (owner, target)
+}
+
+#[test]
+fn gpu_preview_wakes_controller() {
+    unsafe fn check() {
+        use crate::after_copy::{self, preview_channel, Source, READY};
+        let (owner, target) = controller_windows();
+        let (tx, rx) = preview_channel(owner);
+        after_copy::schedule(owner, Source::Gpu(rx));
+        let mut msg = MSG::default();
+        assert_ne!(PeekMessageW(&mut msg, owner, READY, READY, PM_REMOVE), 0);
+        DispatchMessageW(&msg);
+        assert!(crate::home::latest().is_none());
+        // Isolate the second wakeup from the watchdog timer.
+        KillTimer(owner, after_copy::RETRY);
+        let image = crate::image::Image {
+            width: 96,
+            height: 48,
+            pixels: vec![0xff123456; 96 * 48],
+        };
+        std::thread::spawn(move || tx.send(image)).join().unwrap();
+        assert_ne!(PeekMessageW(&mut msg, owner, READY, READY, PM_REMOVE), 0);
+        DispatchMessageW(&msg);
+        let recent = crate::home::latest().expect("preview notification not delivered");
+        assert_eq!(recent.pixels, vec![0xff123456; 96 * 48]);
+        assert_eq!(GetActiveWindow(), target);
+        let (cancelled, rx) = preview_channel(owner);
+        after_copy::schedule(owner, Source::Gpu(rx));
+        after_copy::cancel(owner);
+        assert_ne!(PeekMessageW(&mut msg, owner, READY, READY, PM_REMOVE), 0);
+        cancelled.send((*recent).clone());
+        assert_eq!(PeekMessageW(&mut msg, owner, READY, READY, PM_REMOVE), 0);
+        clear();
+        crate::home::destroy();
+        crate::preview::destroy();
+        crate::toolbar::destroy();
+        DestroyWindow(owner);
+        DestroyWindow(target);
+    }
+    isolated(check);
+}
+
+unsafe fn workflow() {
+    let (owner, target) = controller_windows();
     let displays = capture::displays().unwrap();
     let mut samples = displays
         .iter()
@@ -329,6 +383,31 @@ unsafe fn workflow() {
 #[test]
 fn background_capture_and_paste_focus() {
     isolated(workflow);
+}
+
+#[test]
+fn synthetic_capture_fills_monitor_gaps_with_black() {
+    unsafe fn check() {
+        assert!(ACTIVE.get());
+        let left = Area::between((-17, 2), (-4, 11));
+        let right = Area::between((5, -4), (15, 8));
+        let selection = Area::between((-12, 0), (10, 10));
+        let (dib, _) =
+            capture::live_dib(selection, None, false, [right, left].into_iter()).unwrap();
+        let image = crate::clipboard::verified_image(&dib).unwrap();
+        assert_eq!((image.width, image.height), (22, 10));
+        for (i, &actual) in image.pixels.iter().enumerate() {
+            let x = selection.x + (i % image.width) as i32;
+            let y = selection.y + (i / image.width) as i32;
+            let expected = if left.contains((x, y)) || right.contains((x, y)) {
+                pixel(selection, i)
+            } else {
+                0xff00_0000
+            };
+            assert_eq!(actual, expected, "pixel at ({x}, {y})");
+        }
+    }
+    isolated(check);
 }
 
 #[test]

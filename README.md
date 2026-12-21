@@ -2,7 +2,7 @@
 
 **Press Ctrl+Shift+F9, drag a rectangle and paste.** QuickSnip is a native Rust screenshot app for Windows 11 x64. Use the shortcut from any app, or open QuickSnip to choose a capture mode, review recent images and change settings.
 
-[Download QuickSnip for Windows](https://github.com/HallyAus/QuickSnip/releases/latest/download/QuickSnip-Windows.zip) Â· [Capture timings](BENCHMARKS-v04.md) Â· [Snipping Tool comparison for 0.3](COMPARISON.md) Â· [Release notes and checksums](https://github.com/HallyAus/QuickSnip/releases)
+[Download QuickSnip for Windows](https://github.com/HallyAus/QuickSnip/releases/latest/download/QuickSnip-Windows.zip) Â· [GPU and selection timings](BENCHMARKS-v05.md) Â· [Snipping Tool comparison for 0.3](COMPARISON.md) Â· [Release notes and checksums](https://github.com/HallyAus/QuickSnip/releases)
 
 <img src="assets/home.png" width="718" alt="QuickSnip with New snip, Freeze, Text, Scroll, Settings and recent captures">
 
@@ -14,7 +14,7 @@
 
 <img src="assets/toolbar.png" width="590" alt="Floating capture toolbar with Copy, Edit, Pin, Text and Scroll">
 
-In a background test on a PC with three displays, median selection setup fell from 5.67 ms to 2.35 ms. [See what the test measures](BENCHMARKS-v04.md).
+QuickSnip 0.5.0 reuses a Direct3D texture for consecutive snips and prepares the preview in one pass on standard landscape displays. [See the measurements and limits](BENCHMARKS-v05.md).
 
 Closing the window leaves QuickSnip in the notification area. Click the teal crop icon to reopen it. Right click for capture commands or **Exit**. **Ctrl+Shift+F9** goes directly to selection, skipping the window and toolbar.
 
@@ -98,6 +98,8 @@ On supported display layouts, one reusable selection window covers the entire de
 
 Direct3D desktop duplication handles supported displays. QuickSnip falls back to a GDI screen read when needed. The capture path uses physical pixels, including negative coordinates and rotated monitors. Gaps between screens can appear black. Secure desktops, protected media and calibrated HDR capture are outside the supported scope.
 
+For live snips, the capture worker can reuse one temporary texture on the same device. Each read copies a fresh region and ignores any unused rows and padding. The texture can hold up to 8,847,360 pixels (33.75 MiB plus driver overhead). The worker releases it after five idle seconds. Smaller selections keep the original expiry so leftover pixels cannot extend their lifetime. Frozen captures use temporary allocations. The preview can wake the window as soon as the image is ready, after the worker sends the clipboard bitmap.
+
 ## Build and test
 
 Install the pinned Rust toolchain, MSVC x64 build tools and Windows SDK. The build uses the checked in ICO and the SDK resource compiler. Set `RC` to its full path if detection fails.
@@ -113,13 +115,21 @@ The executable is `target\release\quicksnip.exe`. To test installation from sour
 
 ## Background tests
 
-The regular test suite includes a capture test on a private Windows desktop. It uses generated pixels and a simulated clipboard. To check warm selection setup against 0.3.0, use a Git checkout with the original release commit and cached Cargo dependencies.
+Run the [performance suite](tools/perf.py) on Windows with Python 3.10 or newer, Direct3D 11 hardware and the Cargo dependencies already cached. It uses generated images, a private Windows desktop and a simulated clipboard. It never activates that desktop or sends keyboard or mouse input. Nothing runs at startup or on a schedule.
 
 ```powershell
-python tools/compare_background.py
+python tools/perf.py --record-baseline target/baseline.json
+python tools/perf.py --baseline target/baseline.json --output target/check.json
+python -m unittest tools.test_perf
 ```
 
-[Read the methodology and results](BENCHMARKS-v04.md). The benchmark does not switch desktops or replace the clipboard.
+Record the baseline once, then use the second command after changes on the same PC. Running `python tools/perf.py` alone compares the two GPU paths and both preview methods within one run. A timing regression returns exit code 1. An invalid report or failed fixture returns 2. [Read the test boundaries, thresholds and raw results](BENCHMARKS-v05.md).
+
+To compare warm selection setup with an earlier release, use a Git checkout containing that release. The default reference is [0.3.0](BENCHMARKS-v04.md).
+
+```powershell
+python tools/compare_background.py --reference 0.4.0 --rounds 4
+```
 
 ## Optional tests on a dedicated display
 

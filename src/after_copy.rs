@@ -4,7 +4,7 @@ use crate::{home, image::Image, preferences, preview, tray};
 use std::{
     cell::Cell,
     sync::{
-        mpsc::{Receiver, TryRecvError},
+        mpsc::{self, Receiver, TryRecvError},
         Arc,
     },
 };
@@ -15,6 +15,33 @@ use windows_sys::Win32::{
 
 pub const READY: u32 = WM_APP + 43;
 pub const RETRY: usize = 44;
+// A large preview may finish just after the first READY message. Wake
+// the controller as soon as the pixels arrive, without waiting for RETRY.
+// Only the channel carries pixels. A delayed message cannot supply an old
+// image to a later capture, and the timer remains a fallback for a full queue.
+pub(crate) struct PreviewSender {
+    owner: usize,
+    sender: mpsc::Sender<Image>,
+}
+pub(crate) fn preview_channel(owner: HWND) -> (PreviewSender, Receiver<Image>) {
+    let (sender, rx) = mpsc::channel();
+    (
+        PreviewSender {
+            owner: owner as usize,
+            sender,
+        },
+        rx,
+    )
+}
+impl PreviewSender {
+    pub(crate) fn send(self, image: Image) {
+        if self.sender.send(image).is_ok() && self.owner != 0 {
+            unsafe {
+                PostMessageW(self.owner as HWND, READY, 0, 0);
+            }
+        }
+    }
+}
 pub enum Source {
     Ready(Arc<Image>),
     Bitmap(Box<dyn FnOnce() -> Image>),

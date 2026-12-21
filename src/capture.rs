@@ -115,6 +115,23 @@ impl Surface {
         ReleaseDC(null_mut(), screen);
         result
     }
+    unsafe fn read_clips(clips: &[Area]) -> Result<Vec<Self>> {
+        // Background tests select synthetic pixels through thread local state.
+        // A new worker would lose that state and try to read the real desktop.
+        #[cfg(test)]
+        if crate::overlay::background::ACTIVE.get() {
+            return clips.iter().map(|&clip| Self::read(clip)).collect();
+        }
+        std::thread::scope(|scope| {
+            let jobs = clips
+                .iter()
+                .map(|&clip| scope.spawn(move || Self::read(clip)))
+                .collect::<Vec<_>>();
+            jobs.into_iter()
+                .map(|job| job.join().map_err(|_| "The capture worker stopped.")?)
+                .collect()
+        })
+    }
     fn pixels(&self) -> &[u32] {
         unsafe { slice::from_raw_parts(self.bits, self.len) }
     }
@@ -137,8 +154,8 @@ pub struct Frame {
     image: Surface,
     shade: Surface,
 }
-// Every DC was created with a non-null screen DC, and the capturing worker
-// flushes its GDI batch before returning exclusive ownership to the UI.
+// Workers use a non-null screen DC and flush their GDI batch before returning
+// exclusive ownership to the UI. Synthetic surfaces stay on the test thread.
 unsafe impl Send for Surface {}
 impl Frame {
     unsafe fn grab(area: Area, rx: std::sync::mpsc::Receiver<Vec<u32>>) -> Result<Self> {
@@ -251,15 +268,7 @@ pub unsafe fn live_dib(
         .filter_map(|display| display.intersection(a))
         .collect::<Vec<_>>();
     if !covered(a, &clips) {
-        let images = std::thread::scope(|scope| {
-            let jobs = clips
-                .iter()
-                .map(|&clip| scope.spawn(move || Surface::read(clip)))
-                .collect::<Vec<_>>();
-            jobs.into_iter()
-                .map(|job| job.join().map_err(|_| "The capture worker stopped.")?)
-                .collect::<Result<Vec<_>>>()
-        })?;
+        let images = Surface::read_clips(&clips)?;
         return clipboard::Dib::regions(
             a,
             clips.into_iter().zip(images.iter().map(Surface::pixels)),
@@ -269,8 +278,13 @@ pub unsafe fn live_dib(
     let image = Surface::read(a)?;
     let (w, h) = (a.width() as usize, a.height() as usize);
     let dib = clipboard::Dib::prepare(image.pixels(), w, 0, 0, w, h)?;
-    let view = retain
-        .then(|| Source::Bitmap(Box::new(move || gpu::opaque(w, h, image.pixels().to_vec()))));
+    let view = retain.then(|| {
+        Source::Bitmap(Box::new(move || crate::image::Image {
+            width: w,
+            height: h,
+            pixels: image.pixels().iter().map(|&p| p | 0xff00_0000).collect(),
+        }))
+    });
     Ok((dib, view))
 }
 pub fn frozen_dib(frames: &[&Frame], a: Area) -> Result<clipboard::Dib> {

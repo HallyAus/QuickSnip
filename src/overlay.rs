@@ -392,7 +392,7 @@ pub unsafe fn end(owner: HWND, copy: bool) {
             Some(hwnd),
             selection
                 .filter(|_| !scroll)
-                .and_then(|a| pending.request(a, retain)),
+                .and_then(|a| pending.request(a, retain.then_some(owner))),
         ),
         None => (None, None),
     };

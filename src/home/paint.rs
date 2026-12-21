@@ -266,7 +266,7 @@ pub(super) unsafe fn base(dc: HDC, l: Layout) {
         );
     }
     let status = match PAGE.get() {
-        Page::Settings => "QuickSnip 0.4.0",
+        Page::Settings => concat!("QuickSnip ", env!("CARGO_PKG_VERSION")),
         Page::Saved => "Latest 6 saved images",
         _ if history::enabled() => "PNG history on",
         _ if preferences::recents() => "This session only",
