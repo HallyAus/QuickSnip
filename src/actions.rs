@@ -29,7 +29,9 @@ pub unsafe fn publish(owner: HWND, image: Image) -> Result<(), &'static str> {
         0,
         image.width,
         image.height,
-    )
+    )?;
+    crate::after_copy::present(owner, image);
+    Ok(())
 }
 
 struct Pending {

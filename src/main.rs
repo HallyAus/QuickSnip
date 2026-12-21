@@ -1,20 +1,27 @@
 #![windows_subsystem = "windows"]
 mod actions;
+mod after_copy;
 mod area;
-mod editor;
-mod history;
-mod image;
-mod ocr;
-mod preferences;
-mod scroll;
-use actions::Mode;
 mod capture;
 mod clipboard;
+mod editor;
+mod gallery;
 mod gpu;
+mod history;
+mod home;
+mod image;
 mod live;
+mod ocr;
 mod overlay;
+mod preferences;
+mod preview;
 mod protocol;
+mod save;
+mod scroll;
+mod toolbar;
 mod tray;
+
+use actions::Mode;
 use std::{
     cell::Cell,
     ptr::{null, null_mut},
@@ -27,6 +34,8 @@ use windows_sys::{
         UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
 };
+const HOME: u32 = WM_APP + 11;
+const NEW: u32 = WM_APP + 12;
 const CLASS: *const u16 = w!("QuickSnip.Controller.1");
 const PIN: u32 = WM_APP + 5;
 const EDIT: u32 = WM_APP + 6;
@@ -52,7 +61,19 @@ unsafe fn alert(text: &str) {
 }
 unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_HOTKEY | BEGIN | FREEZE | PIN | EDIT | TEXT | SCROLL => {
+        HOME => {
+            after_copy::suppress_card();
+            scroll::cancel();
+            overlay::end(hwnd, false);
+            preview::dismiss();
+            if let Err(e) = home::show(hwnd) {
+                alert(e)
+            }
+        }
+        after_copy::READY => after_copy::receive(hwnd),
+        WM_TIMER if wp == tray::RETRY => tray::retry(hwnd),
+        WM_TIMER if wp == after_copy::RETRY => after_copy::receive(hwnd),
+        WM_HOTKEY | BEGIN | NEW | FREEZE | PIN | EDIT | TEXT | SCROLL => {
             let mode = match (msg, wp) {
                 (PIN, _) => Mode::Pin,
                 (EDIT, _) => Mode::Edit,
@@ -64,15 +85,23 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                 scroll::cancel();
             }
             if overlay::active() {
-                overlay::end(hwnd, false)
-            } else if let Err(e) =
-                overlay::begin_mode(hwnd, msg == FREEZE || (msg == WM_HOTKEY && wp == 2), mode)
-            {
-                alert(e)
+                // A second launcher request or key repeat must not cancel
+                // a selection that is already in progress.
+                return 0;
+            }
+            let fast = instant(msg, wp);
+            let freeze = msg == FREEZE || (msg == WM_HOTKEY && wp == 2);
+            after_copy::cancel(hwnd);
+            preview::dismiss();
+            if let Err(e) = overlay::begin_mode(hwnd, freeze, mode, !fast) {
+                home::resume();
+                alert(e);
             }
         }
-        CANCEL => overlay::end(hwnd, false),
+        CANCEL | COPY if overlay::current(wp) => overlay::end(hwnd, msg == COPY),
+        overlay::CHECK_FOCUS => overlay::check_focus(hwnd, wp),
         actions::OCR_READY => actions::finish_text(hwnd),
+        history::SAVED => home::history_saved(),
         tray::HISTORY_FAILED => tray::notify(
             hwnd,
             "The snip was copied, but QuickSnip could not save it to local history.",
@@ -83,10 +112,9 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             overlay::clear();
             gpu::prepare();
         }
-        COPY => overlay::end(hwnd, true),
         tray::TRAY_EVENT => {
             let action = match lp as u32 {
-                WM_LBUTTONUP => tray::SNIP,
+                WM_LBUTTONUP => tray::HOME,
                 WM_RBUTTONUP => tray::menu(hwnd),
                 _ => 0,
             };
@@ -96,7 +124,8 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                 tray::FOLDER | tray::DEFAULTS => tray::open(hwnd, action == tray::FOLDER),
                 _ => {
                     let message = match action {
-                        tray::SNIP => BEGIN,
+                        tray::HOME => HOME,
+                        tray::SNIP => NEW,
                         tray::FREEZE => FREEZE,
                         tray::PIN => PIN,
                         tray::EDIT => EDIT,
@@ -109,6 +138,7 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                     Ok(())
                 }
             };
+            home::refresh();
             if let Err(error) = result {
                 alert(error);
             }
@@ -117,6 +147,10 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             scroll::cancel();
             overlay::end(hwnd, false);
             overlay::clear();
+            after_copy::cancel(hwnd);
+            toolbar::destroy();
+            preview::destroy();
+            home::destroy();
             DestroyWindow(hwnd);
         }
         WM_DESTROY => {
@@ -127,11 +161,60 @@ unsafe extern "system" fn controller(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             PostQuitMessage(0);
         }
         m if m >= 0xc000 && m == TASKBAR.get() => {
-            tray::install(hwnd);
+            tray::ensure(hwnd);
         }
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     0
+}
+
+// A launcher can pass SW_HIDE in STARTUPINFO for a tray start. The first
+// ShowWindow would then ignore our requested state, even much later on.
+// Show explicit requests in place. Only interactive callers request focus.
+unsafe fn show_in_place(hwnd: HWND) {
+    if SetWindowPos(
+        hwnd,
+        null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE,
+    ) == 0
+    {
+        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    }
+}
+
+unsafe fn hide_in_place(hwnd: HWND) {
+    if SetWindowPos(
+        hwnd,
+        null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_HIDEWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE,
+    ) == 0
+    {
+        ShowWindow(hwnd, SW_HIDE);
+    }
+}
+
+fn instant(msg: u32, id: usize) -> bool {
+    msg == BEGIN || (msg == WM_HOTKEY && id == 1)
+}
+fn launch_message(arg: Option<&str>) -> u32 {
+    match arg {
+        Some("--instant") => BEGIN,
+        Some("--snip" | "--screenclip") => NEW,
+        Some("--freeze") => FREEZE,
+        Some("--pin") => PIN,
+        Some("--edit") => EDIT,
+        Some("--text") => TEXT,
+        Some("--scroll") => SCROLL,
+        _ => HOME,
+    }
 }
 
 unsafe fn run() -> Result<(), &'static str> {
@@ -151,14 +234,7 @@ unsafe fn run() -> Result<(), &'static str> {
             return Ok(());
         }
     }
-    let launch = match mode.to_str() {
-        Some("--freeze") => FREEZE,
-        Some("--pin") => PIN,
-        Some("--edit") => EDIT,
-        Some("--text") => TEXT,
-        Some("--scroll") => SCROLL,
-        _ => BEGIN,
-    };
+    let launch = launch_message(mode.to_str());
     let existing = FindWindowW(CLASS, null());
     if !existing.is_null() {
         if mode == "--quit" {
@@ -188,6 +264,9 @@ unsafe fn run() -> Result<(), &'static str> {
         || !overlay::register()
         || !editor::register()
         || !scroll::register()
+        || !home::register()
+        || !toolbar::register()
+        || !preview::register()
     {
         return Err("Could not initialise QuickSnip.");
     }
@@ -215,21 +294,23 @@ unsafe fn run() -> Result<(), &'static str> {
     SNIP_HOTKEY.set(register(1, VK_F9));
     FREEZE_HOTKEY.set(register(2, VK_F10));
     OCR_HOTKEY.set(register(3, VK_F8));
-    history::set_enabled(preferences::load_history());
-    if !tray::install(hwnd) {
-        return Err("The Windows notification area is unavailable.");
-    }
+    preferences::load();
+    tray::ensure(hwnd);
     if !SNIP_HOTKEY.get() || !FREEZE_HOTKEY.get() || !OCR_HOTKEY.get() {
         tray::notify(hwnd,"Some shortcuts are in use. The tray menu lists available shortcuts and all capture modes.");
     }
     if mode != "--tray" {
         PostMessageW(hwnd, launch, 0, 0);
-    } else {
+    }
+    if mode == "--tray" || launch == HOME {
         overlay::warm();
     }
     gpu::prepare();
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        if home::translate(&msg) {
+            continue;
+        }
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
@@ -240,6 +321,25 @@ fn main() {
     unsafe {
         if let Err(e) = run() {
             alert(e)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn start_opens_home_while_capture_routes_stay_distinct() {
+        assert_eq!(launch_message(Some("")), HOME);
+        assert_eq!(launch_message(Some("--screenclip")), NEW);
+        assert_eq!(launch_message(Some("--snip")), NEW);
+        assert!(instant(launch_message(Some("--instant")), 0));
+        assert!(instant(WM_HOTKEY, 1));
+        for msg in [NEW, FREEZE, EDIT, TEXT, SCROLL, PIN] {
+            assert!(!instant(msg, 0));
+        }
+        for id in [2, 3] {
+            assert!(!instant(WM_HOTKEY, id));
         }
     }
 }

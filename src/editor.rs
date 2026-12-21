@@ -42,6 +42,7 @@ const RESET: usize = 6;
 const PIN: usize = 7;
 const COPY: usize = 8;
 const CLOSE: usize = 9;
+const SAVE: usize = 10;
 const BUTTONS: [(&str, i32); 8] = [
     ("Arrow", 88),
     ("Highlight", 106),
@@ -166,7 +167,7 @@ pub unsafe fn open(image: Image, edit: bool) -> Result<(), &'static str> {
     TEST_WINDOW.set(hwnd);
     #[cfg(not(test))]
     {
-        ShowWindow(hwnd, SW_SHOWNORMAL);
+        crate::show_in_place(hwnd);
         SetForegroundWindow(hwnd);
     }
     Ok(())
@@ -360,6 +361,12 @@ impl View {
                     SetTimer(hwnd, 1, 1600, None);
                 }
             }
+            SAVE => {
+                let image = self.doc.borrow().image().clone();
+                if let Err(message) = crate::save::as_png(hwnd, &image) {
+                    alert(message)
+                }
+            }
             CLOSE => {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
                 return;
@@ -385,6 +392,7 @@ impl View {
             }
             VK_ESCAPE => CLOSE,
             VK_C if control => COPY,
+            VK_S if control => SAVE,
             VK_E if !edit => PIN,
             VK_P => PIN,
             VK_Z if edit && control && down(VK_SHIFT) => REDO,
@@ -480,6 +488,7 @@ impl View {
             return;
         }
         AppendMenuW(menu, MF_STRING, COPY, w!("&Copy\tCtrl+C"));
+        AppendMenuW(menu, MF_STRING, SAVE, w!("&Save as PNG...\tCtrl+S"));
         AppendMenuW(
             menu,
             MF_STRING,

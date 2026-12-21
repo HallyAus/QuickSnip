@@ -1,0 +1,82 @@
+[
+  {
+    "engine": "rust",
+    "window_ms": 102.67,
+    "dim_ms": 147.52,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 43.0,
+    "dim_ms": 91.63,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 29.45,
+    "dim_ms": 79.61,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 43.52,
+    "dim_ms": 106.75,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 33.92,
+    "dim_ms": 77.18,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 49.03,
+    "dim_ms": 84.6,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 48.94,
+    "dim_ms": 81.28,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  },
+  {
+    "engine": "rust",
+    "window_ms": 17.66,
+    "dim_ms": 57.54,
+    "observed_rgb": [
+      63,
+      108,
+      133
+    ]
+  }
+]

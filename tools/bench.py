@@ -61,6 +61,7 @@ openproc = _bind(k, "OpenProcess", P, U, B, U)
 query = _bind(k, "QueryFullProcessImageNameW", B, P, U, w.LPWSTR, c.POINTER(U))
 close = _bind(k, "CloseHandle", B, P)
 find = ui("FindWindowW", P, w.LPCWSTR, w.LPCWSTR)
+visible = ui("IsWindowVisible", B, P)
 
 
 def identify(h):
@@ -259,9 +260,14 @@ def sample(engine, h, opts):
         if engine == "rust" and opts.warm:
             if not ctrl:
                 raise RuntimeError("QuickSnip is not running")
-            request(ctrl, 0x8004 if opts.freeze else 0x8001, 0, 0)
+            request(
+                ctrl,
+                0x800C if opts.guided else (0x8004 if opts.freeze else 0x8001),
+                0,
+                0,
+            )
         elif engine == "rust":
-            os.startfile(str(opts.exe.resolve()))
+            os.startfile(str(opts.exe.resolve()), "open", "--instant")
         elif opts.target_package:
             _activation = Launcher.launch_uri_async(uri, target)
         else:
@@ -300,6 +306,11 @@ def sample(engine, h, opts):
             getpid(cur, c.byref(pid))
             print("Observed overlay PID", pid.value, flush=True)
             return result
+        if engine == "rust" and opts.probe and not opts.drag:
+            bar = find("QuickSnip.Toolbar.1", None)
+            if bool(bar and visible(bar)) != (opts.guided or opts.freeze):
+                request(find("QuickSnip.Controller.1", None), 0x8002, 0, 0)
+                raise RuntimeError("Unexpected toolbar visibility")
         if engine == "rust" and opts.probe and wndat(w.POINT(*pt)) == cur:
             request(find("QuickSnip.Controller.1", None), 0x8002, 0, 0)
         deadline = now() + opts.timeout
@@ -309,6 +320,10 @@ def sample(engine, h, opts):
         if wndat(w.POINT(*pt)) == cur:
             raise RuntimeError("Selection still active. Press Escape to cancel.")
         wait(0.35)
+        if engine == "rust" and opts.probe:
+            bar = find("QuickSnip.Toolbar.1", None)
+            if bar and visible(bar):
+                raise RuntimeError("The capture toolbar did not close")
         return result
     finally:
         releasedc(None, dc)
@@ -335,6 +350,9 @@ def main():
         help="Send ms-screenclip: directly to Microsoft's package via PyWinRT.",
     )
     parser.add_argument("--freeze", action="store_true")
+    parser.add_argument(
+        "--guided", action="store_true", help="Use New snip with its toolbar."
+    )
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--point", nargs=2, type=int, default=[620, 640])
     parser.add_argument("--timeout", type=int, default=20)
@@ -350,6 +368,8 @@ def main():
         parser.error("Select a positive number of rounds")
     if opts.measure_only and (opts.rounds != 1 or len(engines) != 1):
         parser.error("Use --measure-only for a single trial with one engine")
+    if opts.guided and (not opts.warm or opts.freeze):
+        parser.error("--guided requires --warm without --freeze")
     if opts.freeze and not opts.warm:
         parser.error("--freeze requires --warm")
     if opts.warm and "rust" in engines and not find("QuickSnip.Controller.1", None):

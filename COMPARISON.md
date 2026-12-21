@@ -1,5 +1,7 @@
 # QuickSnip and Microsoft Snipping Tool
 
+This comparison covers **QuickSnip 0.3.0**. See [0.4.0 capture timings](BENCHMARKS-v04.md) for the instant shortcut and updated test results. Version 0.4.0 adds a main window, a floating toolbar, recent images, previews and manual PNG export.
+
 QuickSnip 0.3.0 is built for copying rectangles, keeping visual references on top and stitching a long page. Microsoft Snipping Tool is the more complete choice for recording, capturing entire windows, redacting text and saving files in different locations. They can coexist.
 
 ![Median time to dim the test point was 1,357 ms with QuickSnip and 5,373 ms with Snipping Tool](assets/comparison.png)

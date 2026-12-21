@@ -132,6 +132,7 @@ pub unsafe fn cancel() {
             UnregisterHotKey(s.window, ESC);
         }
         DestroyWindow(s.window);
+        crate::home::resume();
         if !s.font.is_null() {
             DeleteObject(s.font);
         }
@@ -404,7 +405,7 @@ pub unsafe fn start(area: Area, owner: HWND) -> Result<(), &'static str> {
         request,
         events,
     }));
-    ShowWindow(window, SW_SHOWNOACTIVATE);
+    crate::show_in_place(window);
     if thread::Builder::new()
         .name("scroll capture".into())
         .spawn(move || {

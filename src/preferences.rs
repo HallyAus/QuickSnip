@@ -13,42 +13,82 @@ const APP: *const u16 = w!("QuickSnip");
 const SETTINGS: *const u16 = w!("Software\\QuickSnip\\Preferences");
 const HISTORY: *const u16 = w!("History");
 
-pub fn load_history() -> bool {
-    let mut enabled = 0u32;
+const PREVIEW: *const u16 = w!("Preview");
+const RECENTS: *const u16 = w!("Recents");
+thread_local! {
+    static SHOW_PREVIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    static KEEP_RECENT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+fn flag(name: *const u16, default: bool) -> bool {
+    let mut value = 0u32;
     let mut len = 4;
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             SETTINGS,
-            HISTORY,
+            name,
             RRF_RT_REG_DWORD,
             null_mut(),
-            (&mut enabled as *mut u32).cast(),
+            (&mut value as *mut u32).cast(),
             &mut len,
         )
     };
-    status == ERROR_SUCCESS && enabled == 1
+    if status == ERROR_SUCCESS {
+        value == 1
+    } else {
+        default
+    }
 }
 
-pub fn toggle_history() -> Result<(), &'static str> {
-    let enable = !crate::history::enabled();
-    if enable {
-        crate::history::folder()?;
-    }
-    let value = u32::from(enable);
+fn save(name: *const u16, enabled: bool) -> Result<(), &'static str> {
+    let value = u32::from(enabled);
     let status = unsafe {
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
             SETTINGS,
-            HISTORY,
+            name,
             REG_DWORD,
             (&value as *const u32).cast(),
             4,
         )
     };
-    if status != ERROR_SUCCESS {
-        return Err("Could not save the history preference.");
+    if status == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err("Windows could not save this preference.")
     }
+}
+
+pub fn load() {
+    crate::history::set_enabled(flag(HISTORY, false));
+    SHOW_PREVIEW.set(flag(PREVIEW, true));
+    KEEP_RECENT.set(flag(RECENTS, true));
+}
+pub fn preview() -> bool {
+    SHOW_PREVIEW.get()
+}
+pub fn recents() -> bool {
+    KEEP_RECENT.get()
+}
+pub fn toggle_preview() -> Result<(), &'static str> {
+    let value = !preview();
+    save(PREVIEW, value)?;
+    SHOW_PREVIEW.set(value);
+    Ok(())
+}
+pub fn toggle_recents() -> Result<(), &'static str> {
+    let value = !recents();
+    save(RECENTS, value)?;
+    KEEP_RECENT.set(value);
+    Ok(())
+}
+pub fn toggle_history() -> Result<(), &'static str> {
+    let enable = !crate::history::enabled();
+    if enable {
+        crate::history::folder()?;
+    }
+    save(HISTORY, enable)?;
     crate::history::set_enabled(enable);
     Ok(())
 }

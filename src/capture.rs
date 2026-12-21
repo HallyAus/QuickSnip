@@ -1,5 +1,5 @@
 //! Only acquire pixels on demand. No screen recording and no capture timer.
-use crate::{area::Area, clipboard, gpu};
+use crate::{after_copy::Source, area::Area, clipboard, gpu};
 use std::{
     mem::MaybeUninit,
     ptr::{null, null_mut},
@@ -81,6 +81,14 @@ impl Surface {
         })
     }
     unsafe fn read(area: Area) -> Result<Surface> {
+        #[cfg(test)]
+        if crate::overlay::background::ACTIVE.get() {
+            let mut surface = Self::new(null_mut(), area)?;
+            for (i, p) in surface.storage().iter_mut().enumerate() {
+                p.write(crate::overlay::background::pixel(area, i));
+            }
+            return Ok(surface);
+        }
         let screen = GetDC(null_mut());
         if screen.is_null() {
             return Err("The desktop is unavailable.");
@@ -185,6 +193,10 @@ impl Frame {
 }
 
 pub fn grab(areas: &[Area]) -> Result<Vec<Frame>> {
+    #[cfg(test)]
+    if crate::overlay::background::ACTIVE.get() {
+        return Err("Desktop reads are disabled in background tests.");
+    }
     std::thread::scope(|scope| {
         let jobs = areas
             .iter()
@@ -220,16 +232,17 @@ pub unsafe fn read_image(area: Area) -> Result<crate::image::Image> {
 
 pub unsafe fn live_dib(
     a: Area,
-    gpu: Option<std::sync::mpsc::Receiver<clipboard::Dib>>,
+    gpu: Option<gpu::Readback>,
+    retain: bool,
     displays: impl Iterator<Item = Area>,
-) -> Result<clipboard::Dib> {
+) -> Result<(clipboard::Dib, Option<Source>)> {
     if let Some(rx) = gpu {
         let (w, h) = (a.width() as usize, a.height() as usize);
         let timeout = std::time::Duration::from_millis(if w * h <= 2_000_000 { 5 } else { 16 });
-        if let Ok(dib) = rx.recv_timeout(timeout) {
+        if let Ok(dib) = rx.dib.recv_timeout(timeout) {
             #[cfg(test)]
             GPU_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return Ok(dib);
+            return Ok((dib, rx.preview.map(Source::Gpu)));
         }
     }
     // Reads from the desktop DC serialize on some drivers. Use a single
@@ -250,11 +263,15 @@ pub unsafe fn live_dib(
         return clipboard::Dib::regions(
             a,
             clips.into_iter().zip(images.iter().map(Surface::pixels)),
-        );
+        )
+        .map(|dib| (dib, None));
     }
     let image = Surface::read(a)?;
     let (w, h) = (a.width() as usize, a.height() as usize);
-    clipboard::Dib::prepare(image.pixels(), w, 0, 0, w, h)
+    let dib = clipboard::Dib::prepare(image.pixels(), w, 0, 0, w, h)?;
+    let view = retain
+        .then(|| Source::Bitmap(Box::new(move || gpu::opaque(w, h, image.pixels().to_vec()))));
+    Ok((dib, view))
 }
 pub fn frozen_dib(frames: &[&Frame], a: Area) -> Result<clipboard::Dib> {
     let (w, h) = (a.width() as usize, a.height() as usize);

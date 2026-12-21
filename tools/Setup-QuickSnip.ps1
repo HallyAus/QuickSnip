@@ -81,7 +81,7 @@ if ($Remove) {
     }
     $prefs = $cu.OpenSubKey('Software\QuickSnip\Preferences',$true)
     if ($null -ne $prefs) {
-        try { $prefs.DeleteValue('History',$false) } finally { $prefs.Close() }
+        try { $prefs.DeleteValue('History',$false); $prefs.DeleteValue('Preview',$false); $prefs.DeleteValue('Recents',$false) } finally { $prefs.Close() }
     }
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link }
     $k = $cu.OpenSubKey($registered,$true)
@@ -120,7 +120,7 @@ if ($Remove) {
     $shortcut = $shell.CreateShortcut($link)
     $shortcut.TargetPath = $exe
     $shortcut.Arguments = ''
-    $shortcut.Description = 'Snip a rectangle with QuickSnip and copy to the clipboard'
+    $shortcut.Description = 'Open QuickSnip to capture, edit and review snips'
     $shortcut.WorkingDirectory = $folder
     $shortcut.IconLocation = "$exe,0"
     $shortcut.Save()

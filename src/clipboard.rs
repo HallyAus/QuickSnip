@@ -1,9 +1,9 @@
 //! Prepare the entire image before taking ownership of the clipboard.
 use crate::area::Area;
 use std::mem::{forget, size_of, MaybeUninit};
-use std::slice;
 use std::thread::{sleep, yield_now};
 use std::time::{Duration, Instant};
+use std::{slice, sync::Arc};
 use windows_sys::Win32::{
     Foundation::{GlobalFree, HGLOBAL, HWND},
     Graphics::Gdi::{BITMAPINFOHEADER, BI_RGB},
@@ -180,7 +180,10 @@ impl Dib {
 
     // Only from_rows creates DIBs. Its positive height means bottom row first.
     pub(crate) fn to_image(&self) -> Result<crate::image::Image, &'static str> {
-        let lock = self.lock()?;
+        Self::image_from_lock(&self.lock()?)
+    }
+
+    fn image_from_lock(lock: &Lock<'_>) -> Result<crate::image::Image, &'static str> {
         let (width, height, rows) = unsafe {
             let h = &*lock.header;
             let rows =
@@ -201,9 +204,17 @@ impl Dib {
         })
     }
 
-    pub(crate) unsafe fn publish(self, hwnd: HWND) -> Result<(), &'static str> {
+    pub(crate) unsafe fn publish(
+        self,
+        hwnd: HWND,
+    ) -> Result<Option<Arc<crate::image::Image>>, &'static str> {
         if hwnd.is_null() {
             return Err("The clipboard owner window is unavailable.");
+        }
+        #[cfg(test)]
+        if crate::overlay::background::ACTIVE.get() {
+            crate::overlay::background::store(self);
+            return Ok(None);
         }
         #[cfg(test)]
         {
@@ -218,8 +229,13 @@ impl Dib {
                 header.biWidth as usize,
                 header.biHeight as usize,
             );
+            drop(locked);
+            if crate::overlay::workflow::memory_only() {
+                crate::overlay::workflow::store(self);
+                return Ok(None);
+            }
         }
-        let save = crate::history::enabled().then(|| self.to_image());
+        let save = crate::history::enabled().then(|| self.to_image().map(Arc::new));
         let clipboard = Clipboard::open(hwnd)?;
         #[cfg(test)]
         {
@@ -237,11 +253,14 @@ impl Dib {
         forget(self);
         clipboard.close()?;
         match save {
-            Some(Ok(image)) => crate::history::enqueue(image),
+            Some(Ok(image)) => {
+                crate::history::enqueue(image.clone());
+                return Ok(Some(image));
+            }
             Some(Err(_)) => crate::tray::history_failure(),
             None => {}
         }
-        Ok(())
+        Ok(None)
     }
 }
 
@@ -326,6 +345,30 @@ impl Drop for Clipboard {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn verified_image(dib: &Dib) -> Option<crate::image::Image> {
+    let size = unsafe { GlobalSize(dib.0) };
+    if size < size_of::<BITMAPINFOHEADER>() {
+        return None;
+    }
+    let lock = dib.lock().ok()?;
+    let header = unsafe { *lock.header };
+    let width = usize::try_from(header.biWidth).ok()?;
+    let height = usize::try_from(header.biHeight).ok()?;
+    let count = width.checked_mul(height)?;
+    if header.biSize as usize != size_of::<BITMAPINFOHEADER>()
+        || !(1..=64_000_000).contains(&count)
+        || header.biBitCount != 32
+        || header.biPlanes != 1
+        || header.biCompression != BI_RGB
+        || count * 4 != header.biSizeImage as usize
+        || count * 4 > size - size_of::<BITMAPINFOHEADER>()
+    {
+        return None;
+    }
+    Dib::image_from_lock(&lock).ok()
+}
+
 /// Publish a rectangular region of a top down BGRX image. All sizes and
 /// coordinates, including `stride`, are in physical pixels.
 ///
@@ -340,7 +383,9 @@ pub unsafe fn copy(
     width: usize,
     height: usize,
 ) -> Result<(), &'static str> {
-    Dib::prepare(pixels, stride, x, y, width, height)?.publish(hwnd)
+    Dib::prepare(pixels, stride, x, y, width, height)?
+        .publish(hwnd)
+        .map(|_| ())
 }
 
 /// Only replace the clipboard if the user has not copied something else
@@ -426,6 +471,19 @@ mod tests {
         let lock = dib.lock().unwrap();
         let pixels = unsafe { slice::from_raw_parts(lock.header.add(1).cast::<u32>(), 4) };
         assert_eq!(pixels, &[0xff000003, 0xff000004, 0xff000001, 0xffff2200]);
+    }
+
+    #[test]
+    fn preview_checks_bounds_and_uses_screen_order() {
+        let dib = Dib::prepare(&[1, 2, 3, 4], 2, 0, 0, 2, 2).unwrap();
+        assert_eq!(
+            verified_image(&dib).unwrap().pixels,
+            [1, 2, 3, 4].map(|x| x | 0xff00_0000)
+        );
+        unsafe {
+            (*dib.lock().unwrap().header).biWidth = i32::MAX;
+        }
+        assert!(verified_image(&dib).is_none());
     }
 
     #[test]

@@ -18,7 +18,14 @@ parser.add_argument(
     action="store_true",
     help="Time eight consecutive primary display snips in live mode.",
 )
+parser.add_argument(
+    "--memory",
+    action="store_true",
+    help="Check captured pixels, recent snips and preview without publishing to the clipboard.",
+)
 args = parser.parse_args()
+if args.memory and args.output:
+    parser.error("The memory fixture does not produce clipboard timings")
 env = os.environ.copy()
 env.pop("QUICKSNIP_LIVE_SERIES", None)
 if args.live_series:
@@ -37,19 +44,24 @@ binary = next(
 )
 subprocess.run([binary, "--list"], check=True, capture_output=True, timeout=70)
 surfaces = setup(pattern=True)
-guard = ClipboardGuard(surfaces[0])
+guard = None if args.memory else ClipboardGuard(surfaces[0])
 try:
-    guard.save()
-    guard.assert_current()
+    if guard is not None:
+        guard.save()
+        guard.assert_current()
+        env["QUICKSNIP_SEQUENCE"] = str(guard.sequence)
+    else:
+        env.pop("QUICKSNIP_SEQUENCE", None)
     proc = subprocess.Popen(
         [binary, "real_pixels", "--ignored", "--nocapture"],
         cwd=root,
         env={
             **env,
-            "QUICKSNIP_FIXTURE": "coloured-bands-v2",
+            "QUICKSNIP_FIXTURE": "memory-bands-v1"
+            if args.memory
+            else "coloured-bands-v2",
             "QUICKSNIP_CANVAS": str(surfaces[0]),
             "QUICKSNIP_PYTHON_PID": str(os.getpid()),
-            "QUICKSNIP_SEQUENCE": str(guard.sequence),
         },
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -78,7 +90,10 @@ try:
         raise RuntimeError(f"Selection workflow failed with {proc.returncode:#x}")
     rows = []
     for line in out.splitlines():
-        if line.startswith("SAMPLE "):
+        if args.memory and line.startswith("MEMORY "):
+            _, mode, case = line.split()
+            rows.append({"mode": mode, "case": case})
+        if not args.memory and line.startswith("SAMPLE "):
             (
                 _,
                 mode,
@@ -132,7 +147,7 @@ try:
         args.output.write_text(json.dumps(rows, indent=2) + "\n")
 finally:
     try:
-        if guard.sequence is not None:
+        if guard is not None and guard.sequence is not None:
             for _ in range(60):
                 if guard.read_test(800, 500, RGB):
                     break

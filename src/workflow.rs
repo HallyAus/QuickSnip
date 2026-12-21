@@ -8,6 +8,54 @@ use windows_sys::Win32::{
     UI::HiDpi::*,
 };
 
+thread_local! {
+    static MEMORY: Cell<bool> = const {Cell::new(false)};
+    static STORED: Cell<Option<crate::clipboard::Dib>> = const {Cell::new(None)};
+}
+pub(crate) fn memory_only() -> bool {
+    MEMORY.get()
+}
+pub(crate) fn store(dib: crate::clipboard::Dib) {
+    assert!(STORED.replace(Some(dib)).is_none());
+}
+
+unsafe fn check_handoff(owner: HWND) {
+    use crate::{after_copy, home, preview};
+    let mut msg = MSG::default();
+    assert_ne!(
+        PeekMessageW(
+            &mut msg,
+            owner,
+            after_copy::READY,
+            after_copy::READY,
+            PM_REMOVE
+        ),
+        0
+    );
+    if memory_only() {
+        let _published = STORED.take().expect("missing captured bitmap");
+    }
+    after_copy::receive(owner);
+    for _ in 0..12 {
+        if preview::visible_image().is_some() {
+            break;
+        }
+        settle(12);
+        after_copy::receive(owner);
+    }
+    let card = preview::visible_image().expect("preview unavailable");
+    assert!(std::sync::Arc::ptr_eq(&card, &home::latest().unwrap()));
+    assert_eq!((card.width, card.height), (800, 500));
+    EXPECTED.with_borrow(|expected| {
+        assert!(card.pixels.as_chunks::<800>().0.iter().eq(expected
+            .as_chunks::<800>()
+            .0
+            .iter()
+            .rev()));
+    });
+    preview::dismiss();
+}
+
 const MOVES: i32 = 48;
 const BLUE: u32 = 0xff66add4;
 const CENTRES: [Point; 4] = [(1020, 890), (-20, 650), (-1450, 600), (4500, 650)];
@@ -129,7 +177,13 @@ impl Fixture {
         // Make presentation stable before the test. Never flush inside the measured path.
         DwmFlush();
         let start = Instant::now();
-        begin(self.owner, freeze).unwrap();
+        begin_mode(
+            self.owner,
+            freeze,
+            crate::actions::Mode::Copy,
+            memory_only() && self.frame % 2 == 1,
+        )
+        .unwrap();
         let begin_ms = start.elapsed().as_secs_f64() * 1000.;
         settle(240);
         let (hwnd, area) = STATE.with_borrow(|state| {
@@ -193,6 +247,13 @@ impl Fixture {
         assert_ne!(PeekMessageW(&mut msg, self.owner, COPY, COPY, PM_REMOVE), 0);
         end(self.owner, true);
         let handler_ms = start.elapsed().as_secs_f64() * 1000.;
+        if memory_only() {
+            check_handoff(self.owner);
+            assert_eq!(self.sequence, GetClipboardSequenceNumber());
+            println!("MEMORY {} {case}", if freeze { "freeze" } else { "live" });
+            settle(80);
+            return;
+        }
         let instant = READY_TIME
             .lock()
             .unwrap()
@@ -216,6 +277,7 @@ impl Fixture {
         assert!(owned && !handle.is_null(), "Clipboard ownership changed");
         assert_ne!(published, self.sequence);
         self.sequence = published;
+        check_handoff(self.owner);
         let gpu = capture::GPU_FRAMES.load(Ordering::Relaxed);
         println!("SAMPLE {} {case} {gpu} {} {} {} {} {begin_ms:.4} {MOVES} {moves_ms:.4} {ready_ms:.4} {handler_ms:.4} {readable_ms:.4}",
             if freeze{"freeze"}else{"live"},from.0,from.1,to.0,to.1);
@@ -227,15 +289,18 @@ impl Fixture {
 #[test]
 #[ignore = "Only run via tools/workflow.py with a controlled desktop and clipboard guard"]
 fn real_pixels() {
-    assert_eq!(
-        std::env::var("QUICKSNIP_FIXTURE").as_deref(),
-        Ok("coloured-bands-v2")
-    );
+    match std::env::var("QUICKSNIP_FIXTURE").as_deref() {
+        Ok("coloured-bands-v2") => MEMORY.set(false),
+        Ok("memory-bands-v1") => MEMORY.set(true),
+        _ => panic!("Use tools/workflow.py to initialise a controlled fixture"),
+    }
     let env = |key| std::env::var(key).unwrap().parse::<usize>().unwrap();
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         live::prepare().unwrap();
         assert!(register());
+        assert!(crate::preview::register());
+        assert!(crate::toolbar::register());
         let owner = CreateWindowExW(
             WS_EX_TOOLWINDOW,
             w!("STATIC"),
@@ -255,7 +320,11 @@ fn real_pixels() {
             owner,
             canvas: env("QUICKSNIP_CANVAS") as HWND,
             python_pid: env("QUICKSNIP_PYTHON_PID") as u32,
-            sequence: env("QUICKSNIP_SEQUENCE") as u32,
+            sequence: if memory_only() {
+                GetClipboardSequenceNumber()
+            } else {
+                env("QUICKSNIP_SEQUENCE") as u32
+            },
             frame: 0,
             areas: capture::displays().unwrap(),
         };
@@ -267,6 +336,7 @@ fn real_pixels() {
                 fixture.sample("primary", false, (620, 640), (1420, 1140));
             }
             clear();
+            crate::toolbar::destroy();
             DestroyWindow(owner);
             return;
         }
@@ -293,6 +363,7 @@ fn real_pixels() {
             }
         }
         clear();
+        crate::toolbar::destroy();
         DestroyWindow(owner);
     }
 }

@@ -1,6 +1,6 @@
 //! Direct3D devices are prepared off the UI thread. A duplication session is
 //! scoped to one drag or one frozen snapshot. No capture loop runs at idle.
-use crate::{area::Area, clipboard::Dib};
+use crate::{area::Area, clipboard::Dib, image::Image};
 use std::{
     cell::RefCell,
     sync::mpsc::{self, Receiver, SyncSender},
@@ -29,7 +29,14 @@ struct Output {
 
 // Keep all DXGI and immediate context calls, including releases, on the
 // same thread. A zero capacity channel rejects work when the device is busy.
-type Live = mpsc::Sender<Dib>;
+struct Live {
+    dib: mpsc::Sender<Dib>,
+    preview: Option<mpsc::Sender<Image>>,
+}
+pub struct Readback {
+    pub dib: Receiver<Dib>,
+    pub preview: Option<Receiver<Image>>,
+}
 enum Target {
     Live(Live),
     Frozen(mpsc::Sender<Vec<u32>>),
@@ -106,13 +113,27 @@ pub fn start(area: Area) -> Option<Pending> {
     Some(Pending { area, finish })
 }
 impl Pending {
-    pub fn request(self, selection: Area) -> Option<Receiver<Dib>> {
+    pub fn request(self, selection: Area, preview: bool) -> Option<Readback> {
         if self.area.intersection(selection) != Some(selection) {
             return None;
         }
         let (tx, rx) = mpsc::channel();
-        self.finish.try_send((selection, tx)).ok()?;
-        Some(rx)
+        let (sender, preview) = if preview {
+            let (sender, preview) = mpsc::channel();
+            (Some(sender), Some(preview))
+        } else {
+            (None, None)
+        };
+        self.finish
+            .try_send((
+                selection,
+                Live {
+                    dib: tx,
+                    preview: sender,
+                },
+            ))
+            .ok()?;
+        Some(Readback { dib: rx, preview })
     }
 }
 pub fn freeze(areas: &[Area]) -> Vec<Receiver<Vec<u32>>> {
@@ -315,7 +336,23 @@ impl Grab<'_> {
                     // Build the final bottom up clipboard allocation directly from
                     // the mapped rows while the UI thread hides the overlay.
                     Target::Live(tx) if rot == 1 => {
-                        Dib::scanlines(w, h, row).is_ok_and(|dib| tx.send(dib).is_ok())
+                        let sent =
+                            Dib::scanlines(w, h, row).is_ok_and(|dib| tx.dib.send(dib).is_ok());
+                        // Publish the DIB immediately. While it is being used by
+                        // the UI thread, copy just the selected texels for our
+                        // own view. No clipboard reopening or polling required.
+                        if sent {
+                            if let Some(view) = tx.preview {
+                                let mut pixels = Vec::new();
+                                if pixels.try_reserve_exact(w * h).is_ok() {
+                                    for y in 0..h {
+                                        pixels.extend_from_slice(row(y));
+                                    }
+                                    let _ = view.send(opaque(w, h, pixels));
+                                }
+                            }
+                        }
+                        sent
                     }
                     other => {
                         let mut pixels = vec![0; w * h];
@@ -325,8 +362,14 @@ impl Grab<'_> {
                             Target::Live(tx) => {
                                 let (w, h) =
                                     (selection.width() as usize, selection.height() as usize);
-                                Dib::prepare(&pixels, w, 0, 0, w, h)
-                                    .is_ok_and(|dib| tx.send(dib).is_ok())
+                                let sent = Dib::prepare(&pixels, w, 0, 0, w, h)
+                                    .is_ok_and(|dib| tx.dib.send(dib).is_ok());
+                                if sent {
+                                    if let Some(view) = tx.preview {
+                                        let _ = view.send(opaque(w, h, pixels));
+                                    }
+                                }
+                                sent
                             }
                         }
                     }
@@ -336,6 +379,17 @@ impl Grab<'_> {
             return sent.then_some(());
         }
         None
+    }
+}
+
+pub(crate) fn opaque(width: usize, height: usize, mut pixels: Vec<u32>) -> Image {
+    for p in &mut pixels {
+        *p |= 0xff000000;
+    }
+    Image {
+        width,
+        height,
+        pixels,
     }
 }
 
